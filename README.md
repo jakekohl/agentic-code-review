@@ -51,6 +51,24 @@ npm run dev -- --staged
 npm run dev -- samples/example.diff "Add user auth" "Implements JWT-based login"
 ```
 
+### Review current branch as PR
+
+Review the diff of your current branch against a base branch (e.g. what would be merged):
+
+```bash
+# Diff against main
+npm run dev -- --pr
+
+# Diff against another base branch
+npm run dev -- --pr --base develop
+
+# With title and description
+npm run dev -- --pr "Add user auth" "Implements JWT login"
+
+# With Ollama
+npm run dev -- --ollama --pr --base main
+```
+
 ### Use Ollama (local model)
 
 ```bash
@@ -61,6 +79,8 @@ REVIEW_PROVIDER=ollama npm run dev -- samples/example.diff
 
 ### Options
 
+- **`--pr`** – Review current branch as a PR (`git diff <base>...HEAD`)
+- **`--base <branch>`** – Base branch for `--pr` (default: `main`)
 - **`--staged`** – Review `git diff --cached`
 - **`--unstaged`** – Review `git diff` (default if no diff path)
 - **`<path>`** – Path to a diff file
@@ -77,6 +97,7 @@ REVIEW_PROVIDER=ollama npm run dev -- samples/example.diff
 | `OLLAMA`         | Set to `1` to use Ollama               | -                        |
 | `OLLAMA_MODEL`   | Ollama model name                      | `qwen2.5-coder`          |
 | `OLLAMA_BASE_URL`| Ollama API base URL                    | `http://localhost:11434/v1` |
+| `REVIEW_BASE_BRANCH` | Default base branch for `--pr`   | `main`                     |
 
 ## Architecture
 
@@ -91,19 +112,103 @@ Orchestrator
 
 - **Single model**: One LLM with different system/user prompts per role
 - **Sequential calls**: Agents run one after another
-- **Smart routing**: Config-only diffs skip style; test-only diffs skip tests agent
+- **Smart routing**: Orchestrator skips agents based on changed file types:
+
+  | Change type        | Security | Style | Tests & Docs |
+  |--------------------|----------|-------|--------------|
+  | Lock files         | ✓        | -     | -            |
+  | Config files       | ✓        | -     | -            |
+  | Test files only    | ✓        | ✓     | -            |
+  | Docs only          | -        | -     | ✓            |
+  | Source code        | ✓        | ✓     | ✓            |
+
+  CLI output shows which agents ran and the routing reason.
+
+## Testing
+
+### Unit tests (deterministic)
+
+Run tests for orchestration and routing logic:
+
+```bash
+npm test
+```
+
+### Eval (LLM-based)
+
+Run the pipeline against a curated eval set and assert on routing, schema validity, and expected finding patterns:
+
+```bash
+# With OpenAI
+OPENAI_API_KEY=sk-... npm run eval
+
+# With Ollama
+REVIEW_PROVIDER=ollama npm run eval
+```
+
+Eval cases are defined in `tests/fixtures/evals.json`. Add cases with `expect` fields for `agents_used`, `agents_skipped`, `security_has_findings`, `style_has_findings`, and `schema_valid`.
 
 ## Project Structure
 
 ```
 src/
-├── agent.ts        # Runs specialist agents via OpenAI
+├── agent.ts        # Runs specialist agents via OpenAI/Ollama
 ├── orchestrator.ts # Routes and aggregates results
 ├── prompts/        # Role-specific prompt builders
 ├── schemas.ts      # Zod validation for LLM output
 ├── types.ts        # Shared types
 ├── cli.ts          # CLI entry point
+├── eval/           # Eval runner for LLM-based regression
+│   └── run.ts
 └── index.ts        # Public API
+tests/
+├── orchestrator.test.ts  # Unit tests for routing
+└── fixtures/             # Eval diffs and evals.json
+```
+
+## RoutingDecision
+
+`RoutingDecision` describes which specialist agents ran for a given review and why. Use it to show users which checks were performed, log routing decisions, or branch logic based on the review scope (e.g. full review vs. config-only).
+
+Import the type from the package:
+
+```typescript
+import { runReview, type RoutingDecision } from './index.js';
+```
+
+```typescript
+interface RoutingDecision {
+  agents_used: SpecialistRole[];    // agents that ran, e.g. ['security', 'style', 'tests_and_docs']
+  agents_skipped: SpecialistRole[]; // agents skipped for this change set
+  reason: string;                   // human-readable explanation
+}
+```
+
+### Accessing and using routing
+
+```typescript
+import { runReview } from './index.js';
+
+const report = await runReview(config, input);
+
+// Access the routing object
+const { agents_used, agents_skipped, reason } = report.routing;
+
+// Use the reason field: display it to users or log it
+console.log(`Routing: ${reason}`);
+
+// Handle different routing scenarios
+if (agents_skipped.length > 0) {
+  console.log(`Skipped agents: ${agents_skipped.join(', ')} (${reason})`);
+}
+if (agents_used.includes('security')) {
+  // Security findings may require different handling
+  const securityFindings = report.sections.security ?? [];
+}
+if (agents_used.length === 1) {
+  // Narrow review (e.g. config-only or docs-only)
+  console.log(`Single-agent review: ${agents_used[0]}`);
+}
 ```
 
 ## Programmatic API
@@ -130,4 +235,5 @@ const report = await runReview(
 
 console.log(report.summary);
 console.log(report.findings);
+console.log(report.routing);  // { agents_used, agents_skipped, reason }
 ```

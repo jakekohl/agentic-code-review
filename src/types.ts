@@ -36,6 +36,12 @@ export interface ReviewInput {
   repo_context?: string;
 }
 
+export interface RoutingDecision {
+  agents_used: SpecialistRole[];
+  agents_skipped: SpecialistRole[];
+  reason: string;
+}
+
 export interface ReviewReport {
   pr_title: string;
   summary: {
@@ -43,6 +49,7 @@ export interface ReviewReport {
     by_severity: Record<Severity, number>;
     blocking: boolean;
   };
+  routing: RoutingDecision;
   findings: ReviewFinding[];
   sections: Record<string, ReviewFinding[]>;
 }

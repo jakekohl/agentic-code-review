@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sql-injection",
+    "diff": "tests/fixtures/sql-injection.diff",
+    "pr_title": "Add getUser query",
+    "expect": {
+      "agents_used": ["security", "style", "tests_and_docs"],
+      "security_has_findings": true,
+      "schema_valid": true
+    }
+  },
+  {
+    "id": "style-issues",
+    "diff": "tests/fixtures/style-issues.diff",
+    "pr_title": "Refactor helper",
+    "expect": {
+      "agents_used": ["security", "style", "tests_and_docs"],
+      "style_has_findings": true,
+      "schema_valid": true
+    }
+  },
+  {
+    "id": "config-only",
+    "diff": "tests/fixtures/config-only.diff",
+    "pr_title": "Bump version",
+    "expect": {
+      "agents_used": ["security"],
+      "agents_skipped": ["style", "tests_and_docs"],
+      "schema_valid": true
+    }
+  }
+]

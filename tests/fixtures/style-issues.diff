@@ -1,0 +1,16 @@
+diff --git a/src/utils/helper.ts b/src/utils/helper.ts
+index 3333333..4444444 100644
+--- a/src/utils/helper.ts
++++ b/src/utils/helper.ts
+@@ -1,5 +1,10 @@
++const x = 42;
++const unusedVar = 'never used';
++
+ export function doSomething() {
+-  return 1 + 2;
++  if (true) {
++    if (true) {
++      return 1 + 2 + x;
++    }
++  }
+ }
