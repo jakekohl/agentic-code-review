@@ -103,17 +103,46 @@ Orchestrator
 
   CLI output shows which agents ran and the routing reason.
 
+## Testing
+
+### Unit tests (deterministic)
+
+Run tests for orchestration and routing logic:
+
+```bash
+npm test
+```
+
+### Eval (LLM-based)
+
+Run the pipeline against a curated eval set and assert on routing, schema validity, and expected finding patterns:
+
+```bash
+# With OpenAI
+OPENAI_API_KEY=sk-... npm run eval
+
+# With Ollama
+REVIEW_PROVIDER=ollama npm run eval
+```
+
+Eval cases are defined in `tests/fixtures/evals.json`. Add cases with `expect` fields for `agents_used`, `agents_skipped`, `security_has_findings`, `style_has_findings`, and `schema_valid`.
+
 ## Project Structure
 
 ```
 src/
-├── agent.ts        # Runs specialist agents via OpenAI
+├── agent.ts        # Runs specialist agents via OpenAI/Ollama
 ├── orchestrator.ts # Routes and aggregates results
 ├── prompts/        # Role-specific prompt builders
 ├── schemas.ts      # Zod validation for LLM output
 ├── types.ts        # Shared types
 ├── cli.ts          # CLI entry point
+├── eval/           # Eval runner for LLM-based regression
+│   └── run.ts
 └── index.ts        # Public API
+tests/
+├── orchestrator.test.ts  # Unit tests for routing
+└── fixtures/             # Eval diffs and evals.json
 ```
 
 ## RoutingDecision

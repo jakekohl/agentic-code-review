@@ -12,7 +12,8 @@ import type { AgentConfig } from './agent.js';
 /** Canonical list of all specialist roles; used when running a full source-code review */
 const ALL_ROLES: SpecialistRole[] = ['security', 'style', 'tests_and_docs'];
 
-function classifyChanges(input: ReviewInput): RoutingDecision {
+/** @internal Exported for unit testing */
+export function classifyChanges(input: ReviewInput): RoutingDecision {
   const files = input.changed_files.map((f) => f.toLowerCase());
   const allLock = files.every((f) => /\.(lock)$/.test(f));
   const allConfig = files.every((f) =>
