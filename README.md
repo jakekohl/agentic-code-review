@@ -91,7 +91,17 @@ Orchestrator
 
 - **Single model**: One LLM with different system/user prompts per role
 - **Sequential calls**: Agents run one after another
-- **Smart routing**: Config-only diffs skip style; test-only diffs skip tests agent
+- **Smart routing**: Orchestrator skips agents based on changed file types:
+
+  | Change type        | Security | Style | Tests & Docs |
+  |--------------------|----------|-------|--------------|
+  | Lock files         | ✓        | -     | -            |
+  | Config files       | ✓        | -     | -            |
+  | Test files only    | ✓        | ✓     | -            |
+  | Docs only          | -        | -     | ✓            |
+  | Source code        | ✓        | ✓     | ✓            |
+
+  CLI output shows which agents ran and the routing reason.
 
 ## Project Structure
 
@@ -104,6 +114,51 @@ src/
 ├── types.ts        # Shared types
 ├── cli.ts          # CLI entry point
 └── index.ts        # Public API
+```
+
+## RoutingDecision
+
+`RoutingDecision` describes which specialist agents ran for a given review and why. Use it to show users which checks were performed, log routing decisions, or branch logic based on the review scope (e.g. full review vs. config-only).
+
+Import the type from the package:
+
+```typescript
+import { runReview, type RoutingDecision } from './index.js';
+```
+
+```typescript
+interface RoutingDecision {
+  agents_used: SpecialistRole[];    // agents that ran, e.g. ['security', 'style', 'tests_and_docs']
+  agents_skipped: SpecialistRole[]; // agents skipped for this change set
+  reason: string;                   // human-readable explanation
+}
+```
+
+### Accessing and using routing
+
+```typescript
+import { runReview } from './index.js';
+
+const report = await runReview(config, input);
+
+// Access the routing object
+const { agents_used, agents_skipped, reason } = report.routing;
+
+// Use the reason field: display it to users or log it
+console.log(`Routing: ${reason}`);
+
+// Handle different routing scenarios
+if (agents_skipped.length > 0) {
+  console.log(`Skipped agents: ${agents_skipped.join(', ')} (${reason})`);
+}
+if (agents_used.includes('security')) {
+  // Security findings may require different handling
+  const securityFindings = report.sections.security ?? [];
+}
+if (agents_used.length === 1) {
+  // Narrow review (e.g. config-only or docs-only)
+  console.log(`Single-agent review: ${agents_used[0]}`);
+}
 ```
 
 ## Programmatic API
@@ -130,4 +185,5 @@ const report = await runReview(
 
 console.log(report.summary);
 console.log(report.findings);
+console.log(report.routing);  // { agents_used, agents_skipped, reason }
 ```

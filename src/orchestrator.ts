@@ -1,38 +1,80 @@
-import type { ReviewInput, ReviewReport, ReviewFinding, SpecialistRole } from './types.js';
+import type {
+  ReviewInput,
+  ReviewReport,
+  ReviewFinding,
+  SpecialistRole,
+  RoutingDecision,
+} from './types.js';
 import type { Severity } from './types.js';
 import { runSpecialist } from './agent.js';
 import type { AgentConfig } from './agent.js';
 
-const ROLES: SpecialistRole[] = ['security', 'style', 'tests_and_docs'];
+/** Canonical list of all specialist roles; used when running a full source-code review */
+const ALL_ROLES: SpecialistRole[] = ['security', 'style', 'tests_and_docs'];
 
-function classifyChanges(input: ReviewInput): SpecialistRole[] {
+function classifyChanges(input: ReviewInput): RoutingDecision {
   const files = input.changed_files.map((f) => f.toLowerCase());
+  const allLock = files.every((f) => /\.(lock)$/.test(f));
   const allConfig = files.every((f) =>
-    /\.(json|yaml|yml|toml|config|lock)$/.test(f)
+    /\.(json|yaml|yml|toml|config|lock|env\.example)$/.test(f)
   );
   const allTests = files.every((f) =>
-    /(test|spec|\.cy\.)(js|ts|tsx|jsx)?$/.test(f)
+    /(test|spec|\.cy\.)(js|ts|tsx|jsx|cjs|mjs)?$/.test(f)
   );
   const allDocs = files.every((f) =>
     /\.(md|mdx|rst|txt)$/.test(f)
   );
+  const hasSource = files.some((f) =>
+    /\.(ts|tsx|js|jsx|py|go|rs|java|kt|vue|svelte)$/.test(f)
+  );
 
+  if (allLock) {
+    return {
+      agents_used: ['security'],
+      agents_skipped: ['style', 'tests_and_docs'],
+      reason: 'Lock files only – security check for supply chain; style/docs not applicable',
+    };
+  }
   if (allConfig) {
-    return ['security'];
+    return {
+      agents_used: ['security'],
+      agents_skipped: ['style', 'tests_and_docs'],
+      reason: 'Config files only – security check; style and tests/docs rarely apply',
+    };
   }
   if (allTests) {
-    return ['security', 'style'];
+    return {
+      agents_used: ['security', 'style'],
+      agents_skipped: ['tests_and_docs'],
+      reason: 'Test files only – skip tests agent to avoid circular review',
+    };
   }
   if (allDocs) {
-    return ['tests_and_docs'];
+    return {
+      agents_used: ['tests_and_docs'],
+      agents_skipped: ['security', 'style'],
+      reason: 'Documentation only – focus on docs quality and consistency',
+    };
+  }
+  if (!hasSource) {
+    return {
+      agents_used: ['security'],
+      agents_skipped: ['style', 'tests_and_docs'],
+      reason: 'No recognizable source code – security check only',
+    };
   }
 
-  return ROLES;
+  return {
+    agents_used: ALL_ROLES,
+    agents_skipped: [],
+    reason: 'Source code changes – run all agents',
+  };
 }
 
 function buildReport(
   prTitle: string,
-  allFindings: ReviewFinding[]
+  allFindings: ReviewFinding[],
+  routing: RoutingDecision
 ): ReviewReport {
   const bySeverity: Record<Severity, number> = {
     high: 0,
@@ -67,6 +109,7 @@ function buildReport(
       by_severity: bySeverity,
       blocking,
     },
+    routing,
     findings: allFindings.sort(
       (a, b) =>
         ['high', 'medium', 'low', 'info'].indexOf(a.severity) -
@@ -80,15 +123,15 @@ export async function runReview(
   config: AgentConfig,
   input: ReviewInput
 ): Promise<ReviewReport> {
-  const roles = classifyChanges(input);
-  const allFindings: (ReviewFinding & { agent?: string })[] = [];
+  const routing = classifyChanges(input);
+  const allFindings: (ReviewFinding & { agent?: SpecialistRole })[] = [];
 
-  for (const role of roles) {
+  for (const role of routing.agents_used) {
     const output = await runSpecialist(config, role, input);
     for (const f of output.findings) {
       allFindings.push({ ...f, agent: role });
     }
   }
 
-  return buildReport(input.pr_title, allFindings);
+  return buildReport(input.pr_title, allFindings, routing);
 }

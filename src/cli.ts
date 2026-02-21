@@ -145,6 +145,13 @@ async function main() {
   const report = await runReview(config, input);
 
   console.log(`# Code Review: ${report.pr_title}\n`);
+  console.log(`**Routing:** ${report.routing.reason}`);
+  console.log(`  Agents used: ${report.routing.agents_used.join(', ')}`);
+  if (report.routing.agents_skipped.length > 0) {
+    console.log(`  Skipped: ${report.routing.agents_skipped.join(', ')}\n`);
+  } else {
+    console.log('');
+  }
   console.log(`**Summary:** ${report.summary.total_findings} findings`);
   console.log(`  - High: ${report.summary.by_severity.high}`);
   console.log(`  - Medium: ${report.summary.by_severity.medium}`);
