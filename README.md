@@ -51,6 +51,24 @@ npm run dev -- --staged
 npm run dev -- samples/example.diff "Add user auth" "Implements JWT-based login"
 ```
 
+### Review current branch as PR
+
+Review the diff of your current branch against a base branch (e.g. what would be merged):
+
+```bash
+# Diff against main
+npm run dev -- --pr
+
+# Diff against another base branch
+npm run dev -- --pr --base develop
+
+# With title and description
+npm run dev -- --pr "Add user auth" "Implements JWT login"
+
+# With Ollama
+npm run dev -- --ollama --pr --base main
+```
+
 ### Use Ollama (local model)
 
 ```bash
@@ -61,6 +79,8 @@ REVIEW_PROVIDER=ollama npm run dev -- samples/example.diff
 
 ### Options
 
+- **`--pr`** – Review current branch as a PR (`git diff <base>...HEAD`)
+- **`--base <branch>`** – Base branch for `--pr` (default: `main`)
 - **`--staged`** – Review `git diff --cached`
 - **`--unstaged`** – Review `git diff` (default if no diff path)
 - **`<path>`** – Path to a diff file
@@ -77,6 +97,7 @@ REVIEW_PROVIDER=ollama npm run dev -- samples/example.diff
 | `OLLAMA`         | Set to `1` to use Ollama               | -                        |
 | `OLLAMA_MODEL`   | Ollama model name                      | `qwen2.5-coder`          |
 | `OLLAMA_BASE_URL`| Ollama API base URL                    | `http://localhost:11434/v1` |
+| `REVIEW_BASE_BRANCH` | Default base branch for `--pr`   | `main`                     |
 
 ## Architecture
 

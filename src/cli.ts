@@ -44,6 +44,16 @@ function getUnstagedDiff(): string {
   }
 }
 
+function getPrDiff(baseBranch: string): string {
+  try {
+    return execSync(`git diff ${baseBranch}...HEAD`, { encoding: 'utf-8' });
+  } catch {
+    throw new Error(
+      `Could not run git diff against ${baseBranch}. Ensure you are on a branch and ${baseBranch} exists.`
+    );
+  }
+}
+
 function parseRawDiff(raw: string): FileDiff[] {
   const blocks = raw.split(/(?=^diff --git )/m).filter(Boolean);
   if (blocks.length === 0 && raw.trim()) {
@@ -71,25 +81,46 @@ function parseArgs(): {
   prTitle: string;
   prDescription: string;
   useOllama: boolean;
+  usePr: boolean;
+  baseBranch: string;
 } {
   const args = process.argv.slice(2);
   const ollamaIdx = args.indexOf('--ollama');
+  const prIdx = args.indexOf('--pr');
+  const baseIdx = args.indexOf('--base');
+
   const useOllama =
     ollamaIdx !== -1 ||
     process.env.OLLAMA === '1' ||
     process.env.REVIEW_PROVIDER === 'ollama';
-  const filtered = args.filter((a) => a !== '--ollama');
+  const usePr = prIdx !== -1;
+
+  const baseBranch =
+    baseIdx !== -1 && args[baseIdx + 1]
+      ? args[baseIdx + 1]
+      : process.env.REVIEW_BASE_BRANCH ?? 'main';
+
+  const filtered = args.filter(
+    (a, i) =>
+      a !== '--ollama' &&
+      a !== '--pr' &&
+      a !== '--base' &&
+      (baseIdx === -1 || i !== baseIdx + 1)
+  );
 
   return {
-    diffPath: filtered[0],
-    prTitle: filtered[1] ?? 'Local changes',
-    prDescription: filtered[2] ?? '',
+    diffPath: usePr ? undefined : filtered[0],
+    prTitle: (usePr ? filtered[0] : filtered[1]) ?? 'Local changes',
+    prDescription: (usePr ? filtered[1] : filtered[2]) ?? '',
     useOllama,
+    usePr,
+    baseBranch,
   };
 }
 
 async function main() {
-  const { diffPath, prTitle, prDescription, useOllama } = parseArgs();
+  const { diffPath, prTitle, prDescription, useOllama, usePr, baseBranch } =
+    parseArgs();
 
   const config = useOllama
     ? {
@@ -110,7 +141,10 @@ async function main() {
   }
 
   let diffs: FileDiff[];
-  if (diffPath && existsSync(resolve(diffPath))) {
+  if (usePr) {
+    const raw = getPrDiff(baseBranch);
+    diffs = parseRawDiff(raw);
+  } else if (diffPath && existsSync(resolve(diffPath))) {
     diffs = parseDiffFile(resolve(diffPath));
   } else if (diffPath === '--staged') {
     const raw = getStagedDiff();
@@ -120,7 +154,7 @@ async function main() {
     diffs = parseRawDiff(raw);
   } else {
     console.error(
-      'Usage: npm run dev [--ollama] [diff-file|--staged|--unstaged] [pr-title] [pr-description]'
+      'Usage: npm run dev [--ollama] [--pr [--base <branch>]] [diff-file|--staged|--unstaged] [pr-title] [pr-description]'
     );
     process.exit(1);
   }
