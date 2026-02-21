@@ -1,0 +1,27 @@
+{
+  "name": "agentic-code-review",
+  "version": "0.1.0",
+  "description": "Multi-agent code review pipeline with role-specific prompts",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "review": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "review": "node dist/cli.js",
+    "dev": "tsx src/cli.ts"
+  },
+  "keywords": ["code-review", "ai", "agents"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "openai": "^4.77.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}
